@@ -1,15 +1,40 @@
 import React from 'react'
 import { useState } from 'react';
-import { searchWikipedia } from "../api";
+import { useNavigate } from "react-router-dom";
+import API, { searchWikipedia } from "../api";
 import { Navbar } from "./Navbar";
 
 export const Search = () => {
+    const navigate = useNavigate();
     const [query, setQuery] = useState("");
     const [results, setResults] = useState([]);
+    const [summary, setSummary] = useState("");
+    const [loadingSummary, setLoadingSummary] = useState(false);
+    const handleSummarize = async () => {
+        const token = localStorage.getItem("token");
+        if (!token) return navigate("/login");
+        try {
+            setLoadingSummary(true);
+            const res = await API.post("/search/summarize", { query, results }, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            setSummary(res.data.summary);
+        } catch (err) {
+            if (err.response?.status === 401) {
+                localStorage.removeItem("token");
+                return navigate("/login");
+            }
+            if (err.response?.status === 429) return setSummary(err.response.data.message);
+            console.error(err.response?.data || err.message);
+        } finally {
+            setLoadingSummary(false);
+        }
+    };
     const handleSearch = async () => {
         try {
             const token = localStorage.getItem("token");
             const res = await searchWikipedia(query, token);
+            setSummary("");
             setResults(res.data.results);
         } catch (err) {
             console.error(err.response?.data || err.message);
@@ -34,6 +59,10 @@ export const Search = () => {
             </div>
             {results.length > 0 && (
                 <div className="mt-8 w-full max-w-2xl space-y-3">
+                    <button onClick={handleSummarize} className="px-4 py-2 bg-black text-white rounded-lg hover:bg-gray-800">
+                        {loadingSummary ? "Summarizing..." : "AI Summary"}
+                    </button>
+                    {summary && <p className="p-4 border rounded-lg bg-gray-50">{summary}</p>}
                     {results.map((item, index) => (
                         <div key={index} className="p-4 border rounded-lg shadow mb-2">
                             <h2 className="font-bold text-lg">{item.title}</h2>
