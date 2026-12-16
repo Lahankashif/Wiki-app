@@ -77,3 +77,29 @@ export const clearHistory = async (req, res, next) => {
     next(err);
   }
 };
+
+
+export const summarizeResults = async (req, res, next) => {
+  try {
+    const { query, results } = req.body;
+    if (!query || !Array.isArray(results) || results.length === 0)
+      return res.status(400).json({ message: 'Query and results required' });
+
+    const context = results
+      .slice(0, 5)
+      .map((r, i) => `${i + 1}. ${r.title}: ${r.snippet.replace(/<[^>]+>/g, '')}`)
+      .join('\n');
+
+    const prompt = `Summarize in 3-4 simple sentences what these Wikipedia results say about "${query}":\n${context}`;
+
+    const response = await axios.post(
+      `https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL}:generateContent?key=${process.env.GEMINI_API_KEY}`,
+      { contents: [{ parts: [{ text: prompt }] }] }
+    );
+
+    const summary = response.data?.candidates?.[0]?.content?.parts?.[0]?.text || 'No summary available';
+    res.json({ summary });
+  } catch (error) {
+    next(error);
+  }
+};
